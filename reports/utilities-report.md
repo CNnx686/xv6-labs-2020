@@ -6,7 +6,7 @@
 | --- | --- |
 | 实验名称 | MIT 6.S081 2020：Utilities（Xv6 and Unix utilities） |
 | 实验范围 | 官方基础任务：`sleep`、`pingpong`、`primes`、`find`、`xargs` |
-| 源码仓库 | <https://github.com/CNnx686/xv6-labs-2020>（仓库已创建，本地结果待首次推送） |
+| 源码仓库 | <https://github.com/CNnx686/xv6-labs-2020>（已推送至远端 `main`） |
 | Linux 环境 | WSL2 + Ubuntu 24.04 |
 | 模拟器 | QEMU 8.2.2 |
 | RISC-V 工具链 | `riscv64-linux-gnu-gcc` 13.3.0 |
@@ -386,7 +386,7 @@ Score: 100/100
 
 ### 10.2 评分之外的提交准备
 
-官方页面要求在提交前先通过 `make grade`，将源文件和 `time.txt` 纳入 Git，再进行提交操作。本课程项目以 GitHub 仓库和报告为主要交付线索，因此当前状态是：本地实现、测试记录、报告和时间文件均已提交到本地 Git；远端仓库已经创建，待本地分支合并并完成 GitHub 授权后进行首次推送。未在本报告中声称已经完成远端推送，以避免提交状态与事实不符。
+官方页面要求在提交前先通过 `make grade`，将源文件和 `time.txt` 纳入 Git，再进行提交操作。本课程项目以 GitHub 仓库和报告为主要交付线索；当前本地实现、测试记录、报告和时间文件均已提交到本地 Git，且 `solution-util` 已合并并推送到个人仓库的远端 `main` 分支。
 
 ## 11. 实验总结
 
@@ -408,7 +408,7 @@ Utilities 实验把抽象的 Unix 接口落实为可观察的用户程序。`sle
 - [x] `time.txt` 记录真实投入时间 8 小时。
 - [x] 报告中的测试输出和截图均来自本机实际记录。
 - [x] 本地 Git 已保存实现、报告设计和报告重构计划。
-- [ ] 将本地分支合并并首次推送至 GitHub 远端。
+- [x] 本地 `solution-util` 已合并并首次推送至 GitHub 远端 `main`。
 
 ## 13. 参考资料
 
