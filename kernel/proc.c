@@ -29,19 +29,8 @@ procinit(void)
   
   initlock(&pid_lock, "nextpid");
   for(p = proc; p < &proc[NPROC]; p++) {
-      initlock(&p->lock, "proc");
-
-      // Allocate a page for the process's kernel stack.
-      // Map it high in memory, followed by an invalid
-      // guard page.
-      char *pa = kalloc();
-      if(pa == 0)
-        panic("kalloc");
-      uint64 va = KSTACK((int) (p - proc));
-      kvmmap(va, (uint64)pa, PGSIZE, PTE_R | PTE_W);
-      p->kstack = va;
+    initlock(&p->lock, "proc");
   }
-  kvminithart();
 }
 
 // Must be called with interrupts disabled,
@@ -107,6 +96,23 @@ allocproc(void)
 found:
   p->pid = allocpid();
 
+  if((p->kpagetable = kvmmake()) == 0) {
+    release(&p->lock);
+    return 0;
+  }
+  p->kstack = KSTACK((int)(p - proc));
+  char *pa = kalloc();
+  if(pa == 0 || mappages(p->kpagetable, p->kstack, PGSIZE,
+                         (uint64)pa, PTE_R | PTE_W) < 0) {
+    if(pa)
+      kfree(pa);
+    kvmfree(p->kpagetable);
+    p->kpagetable = 0;
+    p->kstack = 0;
+    release(&p->lock);
+    return 0;
+  }
+
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
     release(&p->lock);
@@ -142,6 +148,12 @@ freeproc(struct proc *p)
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
+  if(p->kstack)
+    uvmunmap(p->kpagetable, p->kstack, 1, 1);
+  p->kstack = 0;
+  if(p->kpagetable)
+    kvmfree(p->kpagetable);
+  p->kpagetable = 0;
   p->sz = 0;
   p->pid = 0;
   p->parent = 0;
@@ -473,11 +485,14 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        w_satp(MAKE_SATP(p->kpagetable));
+        sfence_vma();
         swtch(&c->context, &p->context);
 
         // Process is done running for now.
         // It should have changed its p->state before coming back.
         c->proc = 0;
+        kvminithart();
 
         found = 1;
       }
