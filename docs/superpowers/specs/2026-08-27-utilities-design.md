@@ -52,14 +52,16 @@ Each exercise follows a red-green workflow:
 5. Run `git diff --check`, commit the source and corresponding report update,
    and keep the working tree clean.
 
-At the end, run `make grade` from the lab root. Completion requires all
-utilities tests to pass.
+At the end, create `time.txt` containing the author's real integer hour total,
+commit it, and run `make grade` from the lab root. Completion requires all
+utilities tests to pass, including the grader's one-point `time` check.
 
 ## Report design
 
 The report is one Chinese Markdown file at `reports/utilities-report.md`.
-It begins with the lab objective, environment, repository link placeholder,
-and a completion table. It has five feature sections in completion order.
+All prose, headings, explanations, issue analysis, and learning summaries are
+written in Chinese. It begins with the lab objective, environment, and a
+completion table. It has five feature sections in completion order.
 Every section contains:
 
 1. Objective and official behavioral requirement.
@@ -73,9 +75,19 @@ Every section contains:
 7. A short learning summary.
 
 Screenshots are saved under `reports/assets/utilities/` using stable names
-such as `01-sleep-grade.png` and `01-sleep-qemu.png`. The final report adds a
-complete test summary, the actual Git commit history/repository link supplied
-by the author, and a submission checklist consistent with the course PDF.
+such as `01-sleep-grade.png` and `01-sleep-qemu.png`. `sleep` is completed in
+code but its report section and evidence are created first, before beginning
+`pingpong`. The final report adds a complete test summary, the actual Git
+commit history, and a submission checklist consistent with the course PDF.
+
+## GitHub publication
+
+Keep the MIT course remote named `origin`. After the author confirms creation
+of the empty public repository `CNnx686/xv6-labs-2020`, add it as the separate
+`github` remote and push local `solution-util` to remote `main`. Only after a
+successful push may the report include the verified repository URL. Before
+that point, the report must say that the remote link has not yet been created;
+it must not contain an invented URL.
 
 ## Non-goals and safeguards
 
