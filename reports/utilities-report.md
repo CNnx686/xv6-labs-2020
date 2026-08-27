@@ -1,0 +1,89 @@
+# xv6 Utilities 实验报告
+
+## 1. 实验概述
+
+本实验基于 MIT 6.S081 2020 的 `xv6-labs-2020` 的 `util` 分支，目标是通过
+编写用户态程序熟悉 xv6 的系统调用、父子进程、管道、目录遍历、文件描述符和
+`exec` 接口。
+
+## 2. 实验环境
+
+- Windows WSL2：Ubuntu 24.04
+- xv6 目录：`/home/cnnx686/xv6-labs-2020`
+- 模拟器：QEMU 8.2.2
+- 交叉编译器：riscv64-linux-gnu-gcc 13.3.0
+- Git 分支：`solution-util`
+- GitHub 仓库：已创建，首次推送与远端验证将在全部实验完成后进行。
+
+## 3. 完成情况
+
+| 功能 | 源文件 | focused grader | 手动验证 | 状态 |
+| --- | --- | --- | --- | --- |
+| sleep | `user/sleep.c` | 通过 | 通过 | 已完成 |
+| pingpong | `user/pingpong.c` | 通过 | 通过 | 已完成 |
+| primes | `user/primes.c` | 未开始 | 未开始 | 未开始 |
+| find | `user/find.c` | 未开始 | 未开始 | 未开始 |
+| xargs | `user/xargs.c` | 未开始 | 未开始 | 未开始 |
+
+## 4. sleep
+
+### 4.1 目标
+
+实现用户态命令 `sleep ticks`。程序将命令行字符串参数转换为整数，并调用 xv6
+已有的 `sleep` 系统调用暂停相应 tick 数；缺少参数时输出用法提示。
+
+### 4.2 实现说明
+
+程序位于 `user/sleep.c`。当 `argc != 2` 时，程序向标准错误输出
+`Usage: sleep ticks` 并以状态码 1 退出；否则调用 `sleep(atoi(argv[1]))`，
+随后以 `exit(0)` 正常结束。`Makefile` 中的 `$U/_sleep\\` 使该程序被写入
+xv6 的初始文件系统。
+
+### 4.3 测试结果
+
+执行 `./grade-lab-util sleep` 后，`sleep, no arguments`、`sleep, returns`
+和 `sleep, makes syscall` 三项均通过。实际 xv6 shell 验证如下：
+
+```text
+$ sleep
+Usage: sleep ticks
+$ sleep 10
+$
+```
+
+### 4.4 问题与收获
+
+该功能无需修改内核：内核已经提供 `sys_sleep`，用户程序的职责是校验参数、
+调用用户态系统调用接口并正确退出。这说明用户态的函数声明与系统调用桩共同
+构成了访问内核服务的边界。
+
+## 5. pingpong
+
+### 5.1 目标
+
+通过两条方向相反的管道，让父进程向子进程发送一个字节，再由子进程回传一个
+字节。子进程输出 `received ping`，父进程输出 `received pong`。
+
+### 5.2 实现说明
+
+`user/pingpong.c` 创建 `p2c` 和 `c2p` 两个管道后调用 `fork`。子进程关闭
+不需要的两个描述符，从 `p2c` 读取一个字节、输出自己的 PID 和 ping 信息，
+再通过 `c2p` 回写该字节。父进程关闭相反方向的描述符，写入、读取并输出 pong
+信息，最后使用 `wait(0)` 回收子进程。及时关闭无用端避免了管道引用残留。
+
+### 5.3 测试结果
+
+`./grade-lab-util pingpong` 通过。实际 xv6 shell 输出如下；PID 会随运行变化：
+
+```text
+$ pingpong
+4: received ping
+3: received pong
+$
+```
+
+### 5.4 问题与收获
+
+两个进程继承了所有管道描述符，因此仅创建管道不足以形成正确的通信方向；每个
+进程都必须关闭自己不用的一端。父进程在收到回传字节后再 `wait`，既保证通信
+完成，也避免留下僵尸进程。
