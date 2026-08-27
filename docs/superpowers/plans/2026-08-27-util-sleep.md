@@ -39,7 +39,7 @@ int
 main(int argc, char *argv[])
 {
   if(argc != 2){
-    fprintf(2, "Usage: sleep ticks\\n");
+    fprintf(2, "Usage: sleep ticks\n");
     exit(1);
   }
 
@@ -50,13 +50,13 @@ main(int argc, char *argv[])
 
 - [ ] **Step 3: Register the program in the initial xv6 file system**
 
-In the `UPROGS` list in `Makefile`, insert `$U/_sleep\\` after `$U/_sh\\`:
+In the `UPROGS` list in `Makefile`, insert `$U/_sleep\` after `$U/_sh\`:
 
 ```make
-	$U/_rm\\
-	$U/_sh\\
-	$U/_sleep\\
-	$U/_stressfs\\
+	$U/_rm\
+	$U/_sh\
+	$U/_sleep\
+	$U/_stressfs\
 ```
 
 - [ ] **Step 4: Run the course test and verify it passes**
