@@ -334,7 +334,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 
  err:
   uvmunmap(new, 0, i / PGSIZE, 1);
- return -1;
+  return -1;
 }
 
 // Allocate and map the lazily-reserved page containing va for p.
