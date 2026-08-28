@@ -12,7 +12,7 @@
 | 交叉编译器 | `riscv64-linux-gnu-gcc` 13.3.0 |
 | xv6 基线 | 官方 `lazy` 分支 |
 | 实现分支 | `solution-lazy` |
-| 实际投入时间 | 10 小时（见根目录 `time.txt`） |
+| 实际投入时间 | 10 小时（Lazy 实验提交时的 `time.txt` 记录） |
 | 源码仓库 | <https://github.com/CNnx686/xv6-labs-2020> |
 
 本报告依据 MIT 官方 Lazy page allocation 实验说明、当前实现源码与本机真实测试输出撰写。仅完成官方基础要求；不把“使 Lazy 兼容 Page tables 实验中替换后的 `copyin_new`”这一 optional challenge 计入实验成果。未实际保存截图，因此不虚构截图或图片说明。
@@ -219,7 +219,7 @@ $ ./grade-lab-lazy usertests
 - `forkfork`、`forkforkfork`、`forktest`：包含进程复制的路径；
 - `mem`、`pipe1`、文件系统和目录相关测试：通用内核功能没有回归。
 
-236.7 秒低于官方脚本设定的 300 秒上限。根目录 `time.txt` 已按本人确认的实际投入时间写入单个整数 `10`；随后将运行最终 `make grade`，报告只会记录其真实输出。
+236.7 秒低于官方脚本设定的 300 秒上限。Lazy 实验提交时的 `time.txt` 已按本人确认的实际投入时间写入单个整数 `10`；随后将运行最终 `make grade`，报告只会记录其真实输出。
 
 最终执行 `make grade` 的实际结果为：
 

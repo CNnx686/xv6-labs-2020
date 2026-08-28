@@ -3,8 +3,6 @@
 #include "memlayout.h"
 #include "elf.h"
 #include "riscv.h"
-#include "spinlock.h"
-#include "proc.h"
 #include "defs.h"
 #include "fs.h"
 
@@ -183,9 +181,9 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
 
   for(a = va; a < va + npages*PGSIZE; a += PGSIZE){
     if((pte = walk(pagetable, a, 0)) == 0)
-      continue;
+      panic("uvmunmap: walk");
     if((*pte & PTE_V) == 0)
-      continue;
+      panic("uvmunmap: not mapped");
     if(PTE_FLAGS(*pte) == PTE_V)
       panic("uvmunmap: not a leaf");
     if(do_free){
@@ -313,23 +311,25 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walk(old, i, 0)) == 0)
-      continue;
+      panic("uvmcopy: pte should exist");
     if((*pte & PTE_V) == 0)
-      continue;
+      panic("uvmcopy: page not present");
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
+    if(flags & PTE_W){
+      flags = (flags & ~PTE_W) | PTE_COW;
+      *pte = PA2PTE(pa) | flags;
+    }
+    krefinc(pa);
+    if(mappages(new, i, PGSIZE, pa, flags) != 0){
+      kfree((void*)pa);
       goto err;
     }
   }
+  sfence_vma();
   return 0;
 
  err:
@@ -337,27 +337,34 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   return -1;
 }
 
-// Allocate and map the lazily-reserved page containing va for p.
-// The page below the user stack is a guard page and must remain invalid.
+// Make the COW page containing va private and writable in pagetable.
 int
-lazyalloc(struct proc *p, uint64 va)
+cowbreak(pagetable_t pagetable, uint64 va)
 {
-  char *mem;
-  uint64 a = PGROUNDDOWN(va);
   pte_t *pte;
+  uint64 pa;
+  uint flags;
+  char *mem;
 
-  if(va >= p->sz || a < PGROUNDUP(p->trapframe->sp))
+  va = PGROUNDDOWN(va);
+  if((pte = walk(pagetable, va, 0)) == 0 ||
+     (*pte & (PTE_V | PTE_U | PTE_COW)) != (PTE_V | PTE_U | PTE_COW))
     return -1;
-  if((pte = walk(p->pagetable, a, 0)) != 0 && (*pte & PTE_V))
-    return -1;
+
+  pa = PTE2PA(*pte);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  if(krefcount(pa) == 1){
+    *pte = PA2PTE(pa) | flags;
+    sfence_vma();
+    return 0;
+  }
+
   if((mem = kalloc()) == 0)
     return -1;
-  memset(mem, 0, PGSIZE);
-  if(mappages(p->pagetable, a, PGSIZE, (uint64)mem,
-              PTE_R | PTE_W | PTE_U) != 0){
-    kfree(mem);
-    return -1;
-  }
+  memmove(mem, (char*)pa, PGSIZE);
+  *pte = PA2PTE((uint64)mem) | flags;
+  sfence_vma();
+  kfree((void*)pa);
   return 0;
 }
 
@@ -384,10 +391,12 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
+    if(va0 >= MAXVA)
+      return -1;
+    pte_t *pte = walk(pagetable, va0, 0);
+    if(pte != 0 && (*pte & PTE_COW) && cowbreak(pagetable, va0) != 0)
+      return -1;
     pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0 && pagetable == myproc()->pagetable &&
-       lazyalloc(myproc(), va0) == 0)
-      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (dstva - va0);
@@ -413,9 +422,6 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
   while(len > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0 && pagetable == myproc()->pagetable &&
-       lazyalloc(myproc(), va0) == 0)
-      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (srcva - va0);
@@ -443,9 +449,6 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
   while(got_null == 0 && max > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0 && pagetable == myproc()->pagetable &&
-       lazyalloc(myproc(), va0) == 0)
-      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (srcva - va0);
