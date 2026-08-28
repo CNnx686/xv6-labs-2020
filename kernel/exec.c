@@ -14,11 +14,12 @@ exec(char *path, char **argv)
 {
   char *s, *last;
   int i, off;
-  uint64 argc, sz = 0, sp, ustack[MAXARG+1], stackbase;
+  uint64 argc, sz = 0, sp, ustack[MAXARG+1], stackbase, oldsz = 0;
   struct elfhdr elf;
   struct inode *ip;
   struct proghdr ph;
   pagetable_t pagetable = 0, oldpagetable;
+  int kpagetable_replaced = 0;
   struct proc *p = myproc();
 
   begin_op();
@@ -62,7 +63,7 @@ exec(char *path, char **argv)
   ip = 0;
 
   p = myproc();
-  uint64 oldsz = p->sz;
+  oldsz = p->sz;
 
   // Allocate two pages at the next page boundary.
   // Use the second as the user stack.
@@ -109,6 +110,11 @@ exec(char *path, char **argv)
   safestrcpy(p->name, last, sizeof(p->name));
     
   // Commit to the user image.
+  if(oldsz > 0)
+    uvmunmap(p->kpagetable, 0, PGROUNDUP(oldsz) / PGSIZE, 0);
+  kpagetable_replaced = 1;
+  if(uvm2kvm(pagetable, p->kpagetable, 0, sz) < 0)
+    goto bad;
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;
@@ -121,6 +127,9 @@ exec(char *path, char **argv)
   return argc; // this ends up in a0, the first argument to main(argc, argv)
 
  bad:
+  if(kpagetable_replaced && oldsz > 0 &&
+     uvm2kvm(p->pagetable, p->kpagetable, 0, oldsz) < 0)
+    panic("exec: restore kpagetable");
   if(pagetable)
     proc_freepagetable(pagetable, sz);
   if(ip){
