@@ -18,12 +18,13 @@ struct run {
   struct run *next;
 };
 
-struct {
+struct kmem {
   struct spinlock lock;
   struct run *freelist;
-} kmem;
+} kmem[NCPU];
 
 #define NPAGES ((PHYSTOP - KERNBASE) / PGSIZE)
+static struct spinlock reflock;
 static int refcount[NPAGES];
 
 static int
@@ -37,7 +38,9 @@ kinit()
 {
   for(int i = 0; i < NPAGES; i++)
     refcount[i] = 1;
-  initlock(&kmem.lock, "kmem");
+  initlock(&reflock, "refcount");
+  for(int i = 0; i < NCPU; i++)
+    initlock(&kmem[i].lock, "kmem");
   freerange(end, (void*)PHYSTOP);
 }
 
@@ -62,20 +65,26 @@ kfree(void *pa)
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
-  acquire(&kmem.lock);
+  acquire(&reflock);
   if(--refcount[pa2index((uint64)pa)] > 0){
-    release(&kmem.lock);
+    release(&reflock);
     return;
   }
   if(refcount[pa2index((uint64)pa)] < 0)
     panic("kfree: refcount");
+  release(&reflock);
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
   r = (struct run*)pa;
-  r->next = kmem.freelist;
-  kmem.freelist = r;
-  release(&kmem.lock);
+
+  push_off();
+  int id = cpuid();
+  acquire(&kmem[id].lock);
+  r->next = kmem[id].freelist;
+  kmem[id].freelist = r;
+  release(&kmem[id].lock);
+  pop_off();
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -86,13 +95,31 @@ kalloc(void)
 {
   struct run *r;
 
-  acquire(&kmem.lock);
-  r = kmem.freelist;
-  if(r){
-    kmem.freelist = r->next;
-    refcount[pa2index((uint64)r)] = 1;
+  push_off();
+  int id = cpuid();
+
+  acquire(&kmem[id].lock);
+  r = kmem[id].freelist;
+  if(r)
+    kmem[id].freelist = r->next;
+  release(&kmem[id].lock);
+
+  for(int i = 0; r == 0 && i < NCPU; i++) {
+    if(i == id)
+      continue;
+    acquire(&kmem[i].lock);
+    r = kmem[i].freelist;
+    if(r)
+      kmem[i].freelist = r->next;
+    release(&kmem[i].lock);
   }
-  release(&kmem.lock);
+  pop_off();
+
+  if(r) {
+    acquire(&reflock);
+    refcount[pa2index((uint64)r)] = 1;
+    release(&reflock);
+  }
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
@@ -102,9 +129,9 @@ kalloc(void)
 void
 krefinc(uint64 pa)
 {
-  acquire(&kmem.lock);
+  acquire(&reflock);
   refcount[pa2index(pa)]++;
-  release(&kmem.lock);
+  release(&reflock);
 }
 
 int
@@ -112,8 +139,8 @@ krefcount(uint64 pa)
 {
   int count;
 
-  acquire(&kmem.lock);
+  acquire(&reflock);
   count = refcount[pa2index(pa)];
-  release(&kmem.lock);
+  release(&reflock);
   return count;
 }
