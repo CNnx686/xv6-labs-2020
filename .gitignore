@@ -18,6 +18,7 @@ user/usys.S
 myapi.key
 *-handin.tar.gz
 xv6.out*
+packets.pcap
 .vagrant/
 submissions/
 ph

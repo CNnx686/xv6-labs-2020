@@ -39,3 +39,4 @@ entry("uptime");
 entry("symlink");
 entry("mmap");
 entry("munmap");
+entry("connect");
