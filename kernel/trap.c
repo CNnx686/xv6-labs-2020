@@ -65,11 +65,13 @@ usertrap(void)
     intr_on();
 
     syscall();
+  } else if(r_scause() == 15 && cowbreak(p->pagetable, r_stval()) == 0){
+    // A store fault on an existing copy-on-write page.
+  } else if(r_scause() == 13 || r_scause() == 15){
+    if(mmap_pagefault(p, r_stval()) < 0)
+      p->killed = 1;
   } else if((which_dev = devintr()) != 0){
     // ok
-  } else if(r_scause() == 15){
-    if(cowbreak(p->pagetable, r_stval()) != 0)
-      p->killed = 1;
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());

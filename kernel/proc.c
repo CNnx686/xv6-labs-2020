@@ -4,6 +4,10 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "fs.h"
+#include "sleeplock.h"
+#include "file.h"
+#include "fcntl.h"
 #include "defs.h"
 
 struct cpu cpus[NCPU];
@@ -20,6 +24,85 @@ static void wakeup1(struct proc *chan);
 static void freeproc(struct proc *p);
 
 extern char trampoline[]; // trampoline.S
+
+int
+mmap_pagefault(struct proc *p, uint64 va)
+{
+  struct vma *v = 0;
+  char *mem;
+  uint perm = PTE_U;
+
+  va = PGROUNDDOWN(va);
+  for(int i = 0; i < NVMA; i++)
+    if(p->vmas[i].used && va >= p->vmas[i].addr &&
+       va < p->vmas[i].addr + p->vmas[i].length){
+      v = &p->vmas[i];
+      break;
+    }
+  if(v == 0 || (mem = kalloc()) == 0)
+    return -1;
+  memset(mem, 0, PGSIZE);
+  ilock(v->f->ip);
+  if(readi(v->f->ip, 0, (uint64)mem, va - v->addr, PGSIZE) < 0){
+    iunlock(v->f->ip);
+    kfree(mem);
+    return -1;
+  }
+  iunlock(v->f->ip);
+  if(v->prot & PROT_READ)
+    perm |= PTE_R;
+  if(v->prot & PROT_WRITE)
+    perm |= PTE_W;
+  if(mappages(p->pagetable, va, PGSIZE, (uint64)mem, perm) != 0){
+    kfree(mem);
+    return -1;
+  }
+  return 0;
+}
+
+int
+mmap_unmap(struct proc *p, uint64 addr, uint64 length)
+{
+  struct vma *v = 0;
+
+  if(length == 0 || addr % PGSIZE || length % PGSIZE)
+    return -1;
+  for(int i = 0; i < NVMA; i++)
+    if(p->vmas[i].used && addr >= p->vmas[i].addr &&
+       addr + length <= p->vmas[i].addr + p->vmas[i].length &&
+       (addr == p->vmas[i].addr ||
+        addr + length == p->vmas[i].addr + p->vmas[i].length)){
+      v = &p->vmas[i];
+      break;
+    }
+  if(v == 0)
+    return -1;
+
+  for(uint64 va = addr; va < addr + length; va += PGSIZE){
+    pte_t *pte = walk(p->pagetable, va, 0);
+    if(pte && (*pte & PTE_V)){
+      if((v->flags == MAP_SHARED) && (v->prot & PROT_WRITE)){
+        begin_op();
+        ilock(v->f->ip);
+        writei(v->f->ip, 0, PTE2PA(*pte), va - v->addr, PGSIZE);
+        iunlock(v->f->ip);
+        end_op();
+      }
+      uvmunmap(p->pagetable, va, 1, 1);
+    }
+  }
+
+  if(addr == v->addr && length == v->length){
+    fileclose(v->f);
+    memset(v, 0, sizeof(*v));
+  } else if(addr == v->addr){
+    v->addr += length;
+    v->length -= length;
+  } else {
+    v->length -= length;
+  }
+  return 0;
+}
 
 
 // Allocate a page for each process's kernel stack.
@@ -156,6 +239,7 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  memset(p->vmas, 0, sizeof(p->vmas));
   p->state = UNUSED;
 }
 
@@ -282,6 +366,12 @@ fork(void)
   }
   np->sz = p->sz;
 
+  for(i = 0; i < NVMA; i++)
+    if(p->vmas[i].used){
+      np->vmas[i] = p->vmas[i];
+      np->vmas[i].f = filedup(p->vmas[i].f);
+    }
+
   np->parent = p;
 
   // copy saved user registers.
@@ -343,6 +433,10 @@ exit(int status)
 
   if(p == initproc)
     panic("init exiting");
+
+  for(int i = 0; i < NVMA; i++)
+    if(p->vmas[i].used)
+      mmap_unmap(p, p->vmas[i].addr, p->vmas[i].length);
 
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){

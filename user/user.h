@@ -28,6 +28,8 @@ int uptime(void);
 int connect(uint32, uint16, uint16);
 #endif
 int symlink(const char*, const char*);
+void* mmap(void*, int, int, int, int, int);
+int munmap(void*, int);
 
 // ulib.c
 int stat(const char*, struct stat*);
