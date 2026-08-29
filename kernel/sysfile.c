@@ -6,6 +6,7 @@
 
 #include "types.h"
 #include "riscv.h"
+#include "memlayout.h"
 #include "defs.h"
 #include "param.h"
 #include "stat.h"
@@ -50,6 +51,61 @@ fdalloc(struct file *f)
     }
   }
   return -1;
+}
+
+uint64
+sys_mmap(void)
+{
+  uint64 ignored_addr, length, offset, addr;
+  int prot, flags;
+  struct file *f;
+  struct proc *p = myproc();
+  struct vma *v = 0;
+
+  if(argaddr(0, &ignored_addr) < 0 || argaddr(1, &length) < 0 ||
+     argint(2, &prot) < 0 || argint(3, &flags) < 0 ||
+     argfd(4, 0, &f) < 0 || argaddr(5, &offset) < 0)
+    return -1;
+  if(ignored_addr != 0 || offset != 0 || length == 0 ||
+     f->type != FD_INODE || (prot & ~(PROT_READ | PROT_WRITE)) ||
+     !(prot & (PROT_READ | PROT_WRITE)) ||
+     (flags != MAP_SHARED && flags != MAP_PRIVATE) ||
+     ((flags == MAP_SHARED) && (prot & PROT_WRITE) && !f->writable))
+    return -1;
+
+  for(int i = 0; i < NVMA; i++)
+    if(!p->vmas[i].used){
+      v = &p->vmas[i];
+      break;
+    }
+  if(v == 0)
+    return -1;
+
+  length = PGROUNDUP(length);
+  addr = TRAPFRAME;
+  for(int i = 0; i < NVMA; i++)
+    if(p->vmas[i].used && p->vmas[i].addr < addr)
+      addr = p->vmas[i].addr;
+  if(addr < length || (addr -= length) < PGROUNDUP(p->sz))
+    return -1;
+
+  v->addr = addr;
+  v->length = length;
+  v->prot = prot;
+  v->flags = flags;
+  v->f = filedup(f);
+  v->used = 1;
+  return addr;
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr, length;
+
+  if(argaddr(0, &addr) < 0 || argaddr(1, &length) < 0)
+    return -1;
+  return mmap_unmap(myproc(), addr, PGROUNDUP(length));
 }
 
 uint64

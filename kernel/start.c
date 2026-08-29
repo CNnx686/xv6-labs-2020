@@ -16,10 +16,22 @@ uint64 timer_scratch[NCPU][5];
 // assembly code in kernelvec.S for machine-mode timer interrupt.
 extern void timervec();
 
+// Permit supervisor mode to access all physical memory before mret.
+// Newer QEMU versions enforce this PMP check.
+static void
+pmpinit(void)
+{
+  uint64 pmpaddr = (uint64)-1 >> 2;
+  uint64 pmpcfg = 0x1f;  // R | W | X | NAPOT
+  asm volatile("csrw pmpaddr0, %0" : : "r" (pmpaddr));
+  asm volatile("csrw pmpcfg0, %0" : : "r" (pmpcfg));
+}
+
 // entry.S jumps here in machine mode on stack0.
 void
 start()
 {
+  pmpinit();
   // set M Previous Privilege mode to Supervisor, for mret.
   unsigned long x = r_mstatus();
   x &= ~MSTATUS_MPP_MASK;

@@ -85,6 +85,9 @@ OBJCOPY = $(TOOLPREFIX)objcopy
 OBJDUMP = $(TOOLPREFIX)objdump
 
 CFLAGS = -Wall -Werror -O -fno-omit-frame-pointer -ggdb
+# GCC 13 diagnoses the teaching shell's intentional recursion; older GCCs do
+# not recognize this diagnostic option, so add it only when supported.
+CFLAGS += $(shell $(CC) -Wno-error=infinite-recursion -E -x c /dev/null >/dev/null 2>&1 && echo -Wno-error=infinite-recursion)
 
 ifdef LAB
 LABUPPER = $(shell echo $(LAB) | tr a-z A-Z)
@@ -227,6 +230,11 @@ endif
 ifeq ($(LAB),fs)
 UPROGS += \
 	$U/_bigfile
+endif
+
+ifeq ($(LAB),mmap)
+UPROGS += \
+	$U/_mmaptest
 endif
 
 
