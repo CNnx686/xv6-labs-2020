@@ -69,7 +69,7 @@ git diff --exit-code -- grade-lab-mmap gradelib.py
 make grade
 ```
 
-实际评分末尾为：
+在 `solution-mmap` 隔离分支中，实际评分末尾为：
 
 ```text
 usertests: OK (256.5s)
@@ -77,7 +77,29 @@ time: OK
 Score: 140/140
 ```
 
-因此 140/140 是当前工作树在本机执行未修改官方评分脚本的实测结果。
+将实现合并到累计实验分支后，按 3.3 节的兼容配置再次执行同一脚本，最终得到 `usertests: OK (249.9s)` 与 `Score: 140/140`。因此 140/140 是当前工作树在本机执行未修改官方评分脚本的实测结果。
+
+### 3.3 累计实验分支的兼容性复测
+
+累计仓库保留了前序 file system 实验的双重间接块实现。若 mmap 构建无条件继承该实验的 `FSSIZE=200000` 与大 `MAXFILE`，`usertests` 的 `writebig` 会按数万块文件上限运行，本机在评分脚本固定的 300 秒内超时；若只把文件系统映像缩回 1000 块而仍保留大 `MAXFILE`，则会出现 `panic: balloc: out of blocks`。这两种结果都不是 mmap 功能错误，也不能通过修改评分脚本掩盖。
+
+最终采用按 `LAB_FS` 条件隔离的构建容量：file system 实验保持 200000 块映像和双重间接块上限；mmap 构建使用 1000 块映像，并把常规文件上限限制为单间接范围。当前 inode 为给双重间接地址预留一个槽而使用 11 个直接块，故该范围为 267 块；它足以覆盖原始 usertests 的 `writebig`，且不改变 mmap 的任何接口或语义。`mkfs` 目标已通过 Makefile 的 `XCFLAGS` 自动继承对应 `LAB_*` 宏，因此生成映像与内核使用同一容量配置。
+
+此外，累计分支的 `proc.c` 始终包含 mmap 辅助函数，即使当前构建目标是 file system 实验也会引用 `PROT_*` 和 `MAP_*` 常量。因此这些内核常量不再仅在 `LAB_MMAP` 下定义；数值不变，只是让所有 LAB 配置都能编译。实际执行 `make LAB=fs clean && make LAB=fs` 已成功完成，用于验证该兼容性。
+
+实际复测命令仍是未加参数、未改脚本的：
+
+```sh
+make grade
+```
+
+末尾输出为：
+
+```text
+usertests: OK (249.9s)
+time: OK
+Score: 140/140
+```
 
 ## 4. 总体设计与修改范围
 
@@ -118,6 +140,8 @@ struct vma {
 2. 锁住 VMA 文件的 inode，调用 `readi(ip, 0, pa, page_va-vma->addr, PGSIZE)` 读取相对偏移；
 3. 依据 `prot` 生成 `PTE_U | PTE_R` 和可选 `PTE_W`，再调用 `mappages()`；
 4. 任何失败都释放新页并回到原有 killed 路径。
+
+由于累计分支同时保留 COW 实验，store page fault 的处理顺序必须先尝试 `cowbreak()`：已有的 COW 页会被复制并恢复可写；只有该页不是 COW 页时，才尝试按 VMA 执行 mmap 懒加载。否则 fork 后 shell、init 等普通进程的首次栈写入会被误判为“不属于 VMA 的 mmap 缺页”而退出。这一优先级不会改变单独 mmap 实验的行为，却保证 mmap 与 COW 的页故障语义可以共存。
 
 这种路径解释了 `mmaptest` 中 1.5 页文件映射为 2 页时，后半页读取到零，同时也保证只读映射没有 `PTE_W`，写访问会按正常保护机制失败。
 
