@@ -66,8 +66,11 @@ void            ramdiskrw(struct buf*);
 // kalloc.c
 void*           kalloc(void);
 void            kfree(void *);
+#ifdef LAB_COW
 void            krefinc(uint64);
 int             krefcount(uint64);
+#endif
+uint64          freemem(void);
 void            kinit(void);
 
 // log.c
@@ -86,6 +89,7 @@ int             pipewrite(struct pipe*, uint64, int);
 void            printf(char*, ...);
 void            panic(char*) __attribute__((noreturn));
 void            printfinit(void);
+void            backtrace(void);
 
 // proc.c
 int             cpuid(void);
@@ -94,6 +98,7 @@ int             fork(void);
 int             growproc(int);
 void            proc_mapstacks(pagetable_t);
 int             mmap_pagefault(struct proc *, uint64);
+int             lazyalloc(struct proc *, uint64);
 int             mmap_unmap(struct proc *, uint64, uint64);
 pagetable_t     proc_pagetable(struct proc *);
 void            proc_freepagetable(pagetable_t, uint64);
@@ -113,6 +118,7 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+uint64          nproc(void);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
@@ -169,6 +175,7 @@ int             uartgetc(void);
 void            kvminit(void);
 void            kvminithart(void);
 void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
+void            vmprint(pagetable_t);
 int             mappages(pagetable_t, uint64, uint64, uint64, int);
 pte_t*          walk(pagetable_t, uint64, int);
 pagetable_t     uvmcreate(void);
@@ -181,7 +188,9 @@ void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
 uint64          walkaddr(pagetable_t, uint64);
 int             copyout(pagetable_t, uint64, char *, uint64);
+#ifdef LAB_COW
 int             cowbreak(pagetable_t, uint64);
+#endif
 int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
 
@@ -198,6 +207,11 @@ void            virtio_disk_intr(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
+
+#ifdef LAB_PGTBL
+void            statscopyin_inc(void);
+void            statscopyinstr_inc(void);
+#endif
 
 
 

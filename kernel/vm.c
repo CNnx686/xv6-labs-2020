@@ -3,6 +3,8 @@
 #include "memlayout.h"
 #include "elf.h"
 #include "riscv.h"
+#include "spinlock.h"
+#include "proc.h"
 #include "defs.h"
 #include "fs.h"
 
@@ -73,6 +75,27 @@ kvminithart()
   sfence_vma();
 }
 
+static void
+vmprintwalk(pagetable_t pagetable, int depth)
+{
+  for(int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if(pte & PTE_V) {
+      for(int j = 0; j < depth; j++)
+        printf(" ..");
+      printf("%d: pte %p pa %p\n", i, pte, PTE2PA(pte));
+      if((pte & (PTE_R | PTE_W | PTE_X)) == 0)
+        vmprintwalk((pagetable_t)PTE2PA(pte), depth + 1);
+    }
+  }
+}
+
+void
+vmprint(pagetable_t pagetable)
+{
+  printf("page table %p\n", pagetable);
+  vmprintwalk(pagetable, 1);
+}
 
 // Return the address of the PTE in page table pagetable
 // that corresponds to virtual address va.  If alloc!=0,
@@ -166,7 +189,7 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
 }
 
 // Remove npages of mappings starting from va. va must be
-// page-aligned. The mappings must exist.
+// page-aligned. Unmapped pages are allowed for lazy allocation.
 // Optionally free the physical memory.
 void
 uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
@@ -179,9 +202,9 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
 
   for(a = va; a < va + npages*PGSIZE; a += PGSIZE){
     if((pte = walk(pagetable, a, 0)) == 0)
-      panic("uvmunmap: walk");
+      continue;
     if((*pte & PTE_V) == 0)
-      panic("uvmunmap: not mapped");
+      continue;
     if(PTE_FLAGS(*pte) == PTE_V)
       panic("uvmunmap: not a leaf");
     if(do_free){
@@ -313,11 +336,12 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walk(old, i, 0)) == 0)
-      panic("uvmcopy: pte should exist");
+      continue;
     if((*pte & PTE_V) == 0)
-      panic("uvmcopy: page not present");
+      continue;
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
+#ifdef LAB_COW
     if(flags & PTE_W){
       flags = (flags & ~PTE_W) | PTE_COW;
       *pte = PA2PTE(pa) | flags;
@@ -327,8 +351,20 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       kfree((void*)pa);
       goto err;
     }
+#else
+    char *mem;
+    if((mem = kalloc()) == 0)
+      goto err;
+    memmove(mem, (char*)pa, PGSIZE);
+    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
+      kfree(mem);
+      goto err;
+    }
+#endif
   }
+#ifdef LAB_COW
   sfence_vma();
+#endif
   return 0;
 
  err:
@@ -336,6 +372,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   return -1;
 }
 
+#ifdef LAB_COW
 // Make the COW page containing va private and writable in pagetable.
 int
 cowbreak(pagetable_t pagetable, uint64 va)
@@ -366,6 +403,31 @@ cowbreak(pagetable_t pagetable, uint64 va)
   kfree((void*)pa);
   return 0;
 }
+#endif
+
+// Allocate and map the lazily-reserved page containing va for p.
+// The page below the user stack is a guard page and must remain invalid.
+int
+lazyalloc(struct proc *p, uint64 va)
+{
+  char *mem;
+  uint64 a = PGROUNDDOWN(va);
+  pte_t *pte;
+
+  if(va >= p->sz || a < PGROUNDUP(p->trapframe->sp))
+    return -1;
+  if((pte = walk(p->pagetable, a, 0)) != 0 && (*pte & PTE_V))
+    return -1;
+  if((mem = kalloc()) == 0)
+    return -1;
+  memset(mem, 0, PGSIZE);
+  if(mappages(p->pagetable, a, PGSIZE, (uint64)mem,
+              PTE_R | PTE_W | PTE_U) != 0){
+    kfree(mem);
+    return -1;
+  }
+  return 0;
+}
 
 // mark a PTE invalid for user access.
 // used by exec for the user stack guard page.
@@ -392,10 +454,15 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     va0 = PGROUNDDOWN(dstva);
     if(va0 >= MAXVA)
       return -1;
+#ifdef LAB_COW
     pte_t *pte = walk(pagetable, va0, 0);
     if(pte != 0 && (*pte & PTE_COW) && cowbreak(pagetable, va0) != 0)
       return -1;
+#endif
     pa0 = walkaddr(pagetable, va0);
+    if(pa0 == 0 && pagetable == myproc()->pagetable &&
+       lazyalloc(myproc(), va0) == 0)
+      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (dstva - va0);
@@ -422,6 +489,9 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
   while(len > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
+    if(pa0 == 0 && pagetable == myproc()->pagetable &&
+       lazyalloc(myproc(), va0) == 0)
+      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (srcva - va0);
@@ -433,6 +503,11 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
     dst += n;
     srcva = va0 + PGSIZE;
   }
+#ifdef LAB_PGTBL
+  // The pgtbl statistics device counts completed user-to-kernel copies.
+  // Counting only here avoids recording rejected user pointers.
+  statscopyin_inc();
+#endif
   return 0;
 }
 
@@ -443,12 +518,18 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
 int
 copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 {
+#ifdef LAB_PGTBL
+  statscopyinstr_inc();
+#endif
   uint64 n, va0, pa0;
   int got_null = 0;
 
   while(got_null == 0 && max > 0){
     va0 = PGROUNDDOWN(srcva);
     pa0 = walkaddr(pagetable, va0);
+    if(pa0 == 0 && pagetable == myproc()->pagetable &&
+       lazyalloc(myproc(), va0) == 0)
+      pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
     n = PGSIZE - (srcva - va0);

@@ -25,6 +25,20 @@ static void freeproc(struct proc *p);
 
 extern char trampoline[]; // trampoline.S
 
+uint64
+nproc(void)
+{
+  uint64 count = 0;
+
+  for(struct proc *p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    if(p->state != UNUSED)
+      count++;
+    release(&p->lock);
+  }
+  return count;
+}
+
 int
 mmap_pagefault(struct proc *p, uint64 va)
 {
@@ -196,6 +210,11 @@ allocproc(void)
 
 found:
   p->pid = allocpid();
+  p->tracemask = 0;
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_active = 0;
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -239,6 +258,11 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->tracemask = 0;
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_active = 0;
   memset(p->vmas, 0, sizeof(p->vmas));
   p->state = UNUSED;
 }
@@ -365,6 +389,7 @@ fork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->tracemask = p->tracemask;
 
   for(i = 0; i < NVMA; i++)
     if(p->vmas[i].used){

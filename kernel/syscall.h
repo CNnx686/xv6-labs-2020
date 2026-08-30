@@ -23,4 +23,8 @@
 #define SYS_symlink 22
 #define SYS_mmap   23
 #define SYS_munmap 24
+#define SYS_trace  25
+#define SYS_sysinfo 26
+#define SYS_sigalarm 27
+#define SYS_sigreturn 28
 #define SYS_connect 29

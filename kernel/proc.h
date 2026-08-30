@@ -115,4 +115,10 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
   struct vma vmas[NVMA];       // Memory-mapped file regions
+  int tracemask;
+  int alarm_interval;
+  int alarm_ticks;
+  uint64 alarm_handler;
+  int alarm_active;
+  struct trapframe alarm_trapframe;
 };

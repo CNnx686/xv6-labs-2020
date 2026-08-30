@@ -39,4 +39,8 @@ entry("uptime");
 entry("symlink");
 entry("mmap");
 entry("munmap");
+entry("trace");
+entry("sysinfo");
+entry("sigalarm");
+entry("sigreturn");
 entry("connect");

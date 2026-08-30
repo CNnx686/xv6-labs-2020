@@ -115,6 +115,21 @@ printf(char *fmt, ...)
 }
 
 void
+backtrace(void)
+{
+  uint64 fp;
+  asm volatile("mv %0, s0" : "=r" (fp));
+  uint64 bottom = PGROUNDDOWN(fp);
+  uint64 top = PGROUNDUP(fp);
+
+  printf("backtrace:\n");
+  while(fp >= bottom && fp < top){
+    printf("%p\n", *(uint64 *)(fp - 8));
+    fp = *(uint64 *)(fp - 16);
+  }
+}
+
+void
 panic(char *s)
 {
   pr.locking = 0;

@@ -1,3 +1,8 @@
+# 课程项目导航
+
+本仓库的中文课程项目说明、实验清单、构建方法和验证说明见 [README_CN.md](README_CN.md)。
+中文实验报告索引见 [reports/README.md](reports/README.md)。以下保留 MIT xv6 原始说明、致谢和版权信息。
+
 xv6 is a re-implementation of Dennis Ritchie's and Ken Thompson's Unix
 Version 6 (v6).  xv6 loosely follows the structure and style of v6,
 but is implemented for a modern RISC-V multiprocessor using ANSI C.

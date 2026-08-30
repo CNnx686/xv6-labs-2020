@@ -16,6 +16,6 @@
 #ifdef LAB_FS
 #define FSSIZE       200000  // size of file system in blocks
 #else
-#define FSSIZE       1000  // size of file system in blocks
+#define FSSIZE       10000  // size of file system in blocks
 #endif
 #define MAXPATH      128   // maximum file path name

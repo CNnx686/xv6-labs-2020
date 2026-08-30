@@ -23,6 +23,7 @@ struct kmem {
   struct run *freelist;
 } kmem[NCPU];
 
+#ifdef LAB_COW
 #define NPAGES ((PHYSTOP - KERNBASE) / PGSIZE)
 static struct spinlock reflock;
 static int refcount[NPAGES];
@@ -32,13 +33,16 @@ pa2index(uint64 pa)
 {
   return (pa - KERNBASE) / PGSIZE;
 }
+#endif
 
 void
 kinit()
 {
+#ifdef LAB_COW
   for(int i = 0; i < NPAGES; i++)
     refcount[i] = 1;
   initlock(&reflock, "refcount");
+#endif
   for(int i = 0; i < NCPU; i++)
     initlock(&kmem[i].lock, "kmem");
   freerange(end, (void*)PHYSTOP);
@@ -65,6 +69,7 @@ kfree(void *pa)
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
+#ifdef LAB_COW
   acquire(&reflock);
   if(--refcount[pa2index((uint64)pa)] > 0){
     release(&reflock);
@@ -73,6 +78,7 @@ kfree(void *pa)
   if(refcount[pa2index((uint64)pa)] < 0)
     panic("kfree: refcount");
   release(&reflock);
+#endif
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
@@ -115,17 +121,20 @@ kalloc(void)
   }
   pop_off();
 
+#ifdef LAB_COW
   if(r) {
     acquire(&reflock);
     refcount[pa2index((uint64)r)] = 1;
     release(&reflock);
   }
+#endif
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
 }
 
+#ifdef LAB_COW
 void
 krefinc(uint64 pa)
 {
@@ -143,4 +152,19 @@ krefcount(uint64 pa)
   count = refcount[pa2index(pa)];
   release(&reflock);
   return count;
+}
+#endif
+
+uint64
+freemem(void)
+{
+  uint64 pages = 0;
+
+  for(int i = 0; i < NCPU; i++){
+    acquire(&kmem[i].lock);
+    for(struct run *r = kmem[i].freelist; r; r = r->next)
+      pages++;
+    release(&kmem[i].lock);
+  }
+  return pages * PGSIZE;
 }

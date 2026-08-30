@@ -6,6 +6,7 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sysinfo.h"
 
 uint64
 sys_exit(void)
@@ -41,6 +42,27 @@ sys_wait(void)
 uint64
 sys_sbrk(void)
 {
+#ifdef LAB_LAZY
+  uint64 addr;
+  int n;
+  struct proc *p = myproc();
+
+  if(argint(0, &n) < 0)
+    return -1;
+  addr = p->sz;
+  if(n < 0){
+    uint64 shrink = (uint64)(-(n + 1)) + 1;
+    if(shrink > p->sz)
+      return -1;
+    p->sz = uvmdealloc(p->pagetable, p->sz, p->sz - shrink);
+  } else {
+    uint64 newsz = p->sz + n;
+    if(newsz < p->sz || newsz >= MAXVA)
+      return -1;
+    p->sz = newsz;
+  }
+  return addr;
+#else
   int addr;
   int n;
 
@@ -50,6 +72,7 @@ sys_sbrk(void)
   if(growproc(n) < 0)
     return -1;
   return addr;
+#endif
 }
 
 uint64
@@ -58,6 +81,9 @@ sys_sleep(void)
   int n;
   uint ticks0;
 
+#ifdef LAB_TRAPS
+  backtrace();
+#endif
   if(argint(0, &n) < 0)
     return -1;
   acquire(&tickslock);
@@ -94,4 +120,56 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_trace(void)
+{
+  int mask;
+
+  if(argint(0, &mask) < 0)
+    return -1;
+  myproc()->tracemask = mask;
+  return 0;
+}
+
+uint64
+sys_sysinfo(void)
+{
+  struct sysinfo info;
+  uint64 addr;
+
+  if(argaddr(0, &addr) < 0)
+    return -1;
+  info.freemem = freemem();
+  info.nproc = nproc();
+  if(copyout(myproc()->pagetable, addr, (char *)&info, sizeof(info)) < 0)
+    return -1;
+  return 0;
+}
+
+uint64
+sys_sigalarm(void)
+{
+  int interval;
+  uint64 handler;
+  struct proc *p = myproc();
+
+  if(argint(0, &interval) < 0 || argaddr(1, &handler) < 0)
+    return -1;
+  p->alarm_interval = interval;
+  p->alarm_ticks = 0;
+  p->alarm_handler = handler;
+  return 0;
+}
+
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+  uint64 a0 = p->alarm_trapframe.a0;
+
+  *(p->trapframe) = p->alarm_trapframe;
+  p->alarm_active = 0;
+  return a0;
 }

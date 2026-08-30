@@ -65,10 +65,12 @@ usertrap(void)
     intr_on();
 
     syscall();
+#ifdef LAB_COW
   } else if(r_scause() == 15 && cowbreak(p->pagetable, r_stval()) == 0){
     // A store fault on an existing copy-on-write page.
+#endif
   } else if(r_scause() == 13 || r_scause() == 15){
-    if(mmap_pagefault(p, r_stval()) < 0)
+    if(mmap_pagefault(p, r_stval()) < 0 && lazyalloc(p, r_stval()) < 0)
       p->killed = 1;
   } else if((which_dev = devintr()) != 0){
     // ok
@@ -83,6 +85,15 @@ usertrap(void)
   if(p->killed)
     exit(-1);
 
+  if(which_dev == 2 && p->alarm_interval > 0 && !p->alarm_active){
+    p->alarm_ticks++;
+    if(p->alarm_ticks == p->alarm_interval){
+      p->alarm_ticks = 0;
+      p->alarm_active = 1;
+      p->alarm_trapframe = *(p->trapframe);
+      p->trapframe->epc = p->alarm_handler;
+    }
+  }
 
   // give up the CPU if this is a timer interrupt.
   if(which_dev == 2)
