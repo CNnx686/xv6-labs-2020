@@ -1,52 +1,52 @@
 #include "kernel/types.h"
-#include "kernel/stat.h"
 #include "user/user.h"
-
-#define N 5
-char buf[N];
-
-void
-pong(int *parent_to_child, int *child_to_parent) {
-  if (read(parent_to_child[0], buf, N) < 0) {
-    printf("read failed\n");
-  }
-  printf("%d: received %s\n", getpid(), buf);
-  if (write(child_to_parent[1], "pong", 4) != 4) {
-    printf("write failed\n");
-  }
-}
-
-void
-ping(int *parent_to_child, int *child_to_parent) {
-  
-  if (write(parent_to_child[1], "ping", 4) != 4) {
-    printf("write failed\n");
-  }
-  if (read(child_to_parent[0], buf, N) < 0) {
-    printf("read failed\n");
-  }
-  printf("%d: received %s\n", getpid(), buf);
-}
 
 int
 main(int argc, char *argv[])
 {
-  int parent_to_child[2];
-  int child_to_parent[2];
-
+  int p2c[2], c2p[2];
   int pid;
+  char byte = 'x';
 
-  if (pipe(parent_to_child) < 0 || pipe(child_to_parent) < 0) {
-    printf("pipe failed\n");
+  if(pipe(p2c) < 0 || pipe(c2p) < 0){
+    fprintf(2, "pingpong: pipe failed\n");
+    exit(1);
   }
-  if ((pid = fork()) < 0) {
-    printf("fork failed\n");
+  pid = fork();
+  if(pid < 0){
+    fprintf(2, "pingpong: fork failed\n");
+    exit(1);
   }
-  if (pid == 0) {
-    pong(parent_to_child, child_to_parent);
-  } else {
-    ping(parent_to_child, child_to_parent);
+  if(pid == 0){
+    close(p2c[1]);
+    close(c2p[0]);
+    if(read(p2c[0], &byte, 1) != 1){
+      fprintf(2, "pingpong: child read failed\n");
+      exit(1);
+    }
+    printf("%d: received ping\n", getpid());
+    if(write(c2p[1], &byte, 1) != 1){
+      fprintf(2, "pingpong: child write failed\n");
+      exit(1);
+    }
+    close(p2c[0]);
+    close(c2p[1]);
+    exit(0);
   }
-  
+
+  close(p2c[0]);
+  close(c2p[1]);
+  if(write(p2c[1], &byte, 1) != 1){
+    fprintf(2, "pingpong: parent write failed\n");
+    exit(1);
+  }
+  if(read(c2p[0], &byte, 1) != 1){
+    fprintf(2, "pingpong: parent read failed\n");
+    exit(1);
+  }
+  printf("%d: received pong\n", getpid());
+  close(p2c[1]);
+  close(c2p[0]);
+  wait(0);
   exit(0);
 }

@@ -38,15 +38,15 @@ sudo apt install -y build-essential git python3 qemu-system-misc gcc-riscv64-lin
 
 ```bash
 make clean
-LAB=lazy make
-LAB=lazy make qemu
+make LAB=lazy
+make LAB=lazy qemu
 ```
 
 执行对应实验的官方本地评分：
 
 ```bash
 make clean
-LAB=lazy make grade
+make LAB=lazy grade
 ```
 
 可用实验标识为：`util`、`syscall`、`pgtbl`、`traps`、`lazy`、`cow`、`thread`、`lock`、`fs`、`mmap`、`net`。
