@@ -10,6 +10,7 @@
 | --- | --- |
 | 按实验定位代码、方案和命令 | [solutions/README.md](solutions/README.md) |
 | 阅读十一份中文实验报告 | [reports/README.md](reports/README.md) |
+| 查看后续实验的固定执行与提交流程 | [LAB_WORKFLOW.md](LAB_WORKFLOW.md) |
 | 查看用户态实现 | [user/](user/) |
 | 查看内核实现 | [kernel/](kernel/) |
 | 查看各实验构建条件 | [Makefile](Makefile) |
@@ -28,6 +29,8 @@
 | `time.txt`、`answers-*.txt` | 官方部分 Lab 所需的真实工时记录和书面问答 |
 
 构建产生的 `fs.img`、`kernel/kernel`、目标文件、QEMU 输出、抓包文件与 Python 缓存均被忽略，不进入仓库。
+
+服务器上的答辩运行日志也不进入 Git：它们是现场环境的运行产物。仓库保留可复现的源码、官方评分入口、中文方案、报告、书面问答与真实工时记录；在新环境中按本文的 `make LAB=<lab> grade` 即可重新验证。
 
 ## 环境准备
 

@@ -9,8 +9,13 @@
 | 按 Lab 查找代码、方案和评分命令 | [solutions/README.md](solutions/README.md) |
 | 阅读十一份完整中文实验报告 | [reports/README.md](reports/README.md) |
 | 查看中文环境说明、运行方法和全部索引 | [README_CN.md](README_CN.md) |
+| 查看固定实验与提交流程 | [LAB_WORKFLOW.md](LAB_WORKFLOW.md) |
 | 查看内核实现 | [kernel/](kernel/) |
 | 查看用户态程序 | [user/](user/) |
+
+## 远程仓库保留范围
+
+GitHub 仅保留课程需要且可复现的内容：xv6 源码、MIT 官方评分脚本、十一项实验的中文代码导航、中文报告、书面问答与真实工时记录。构建得到的二进制文件、`fs.img`、QEMU 输出、Python 缓存和服务器答辩日志均不会提交；这些内容应在本地或答辩服务器现场生成和查看。
 
 ## 现场运行
 

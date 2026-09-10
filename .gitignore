@@ -5,6 +5,8 @@ _*
 *.asm
 *.sym
 *.img
+__pycache__/
+*.py[cod]
 vectors.S
 bootblock
 entryother
